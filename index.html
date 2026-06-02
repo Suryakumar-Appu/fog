@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>fog</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=UnifrakturMaguntia&family=Cinzel:wght@400;700&family=VT323&family=Share+Tech+Mono&family=Lora:ital@0;1&display=swap');
+
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none;}
+html,body{width:100%;height:100%;height:100dvh;overflow:hidden;}
+
+/* each screen is a full replace — background set per screen */
+.screen{position:fixed;inset:0;display:none;opacity:0;}
+.screen.active{display:flex;opacity:1;}
+.screen.fade-in{transition:opacity 0.7s ease;}
+
+/* ── GAME SCREEN ── */
+#screen-game{background:#0e0b06;font-family:'Share Tech Mono',monospace;flex-direction:column;}
+#scanlines{position:absolute;inset:0;z-index:2;pointer-events:none;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.14) 2px,rgba(0,0,0,0.14) 3px);opacity:0.7;}
+#fog-layer{position:absolute;inset:0;z-index:3;pointer-events:none;opacity:0;background:rgba(14,11,6,0);transition:background 5s ease,opacity 5s ease;}
+#app{position:relative;z-index:10;width:100%;height:100%;display:flex;flex-direction:column;}
+#header{padding:8px 14px 6px;border-bottom:1px solid #2a1e08;display:flex;justify-content:space-between;align-items:center;flex-shrink:0;}
+#logo{font-family:'VT323',monospace;font-size:20px;color:#c8820a;letter-spacing:3px;text-shadow:0 0 8px rgba(200,130,10,0.3);}
+#timer-wrap{display:flex;flex-direction:column;align-items:flex-end;gap:3px;}
+#timer-display{font-family:'Share Tech Mono',monospace;font-size:11px;color:#7a4e08;letter-spacing:2px;}
+#timer-display.warn{color:#9a6010;}
+#timer-display.crit{color:#8a2010;animation:blink 0.7s step-end infinite;}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}
+.cur{animation:blink 1.2s step-end infinite;}
+#tbar-track{width:80px;height:2px;background:#180e02;border:1px solid #2a1e08;}
+#tbar-fill{height:100%;background:#5a3408;width:100%;transition:width 1s linear,background 1s ease;}
+#tbar-fill.warn{background:#7a4a08;}
+#tbar-fill.crit{background:#7a1808;}
+#status-bar{padding:4px 14px;border-bottom:1px solid #1a1002;flex-shrink:0;}
+#status-text{font-size:9px;color:#5a3808;letter-spacing:0.8px;line-height:1.4;}
+#status-text .hi{color:#c08020;}
+#status-text .warn{color:#9a6010;}
+#status-text .err{color:#8a2010;}
+#grid-wrap{flex:1;padding:6px 8px;display:flex;align-items:center;justify-content:center;overflow:hidden;min-height:0;z-index:10;position:relative;}
+#grid{display:grid;gap:5px;width:auto;}
+.card{cursor:pointer;perspective:600px;}
+.card-inner{width:100%;height:100%;position:relative;transform-style:preserve-3d;transition:transform 0.3s ease;}
+.card.flipped .card-inner,.card.matched .card-inner{transform:rotateY(180deg);}
+.card-back,.card-front{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;display:flex;align-items:center;justify-content:center;border:2px solid #3a2808;}
+.card-back{background:#16100a;}
+.card-back::after{content:'';width:30%;height:30%;border:1px solid #3a2808;transform:rotate(45deg);opacity:0.35;}
+.card-front{background:#1c1408;border-color:#5a3a10;transform:rotateY(180deg);}
+.card.matched .card-front{border-color:#2a3a18;background:#121608;}
+.card.matched .symbol svg{opacity:0.45;}
+.symbol{width:70%;height:70%;display:flex;align-items:center;justify-content:center;}
+.symbol svg{width:100%;height:100%;display:block;}
+.card.d1 .card-front{filter:brightness(0.85);}
+.card.d2 .card-front{filter:brightness(0.72) sepia(0.15);}
+.card.d3 .card-front{filter:brightness(0.56) sepia(0.28) contrast(0.85);}
+.card.d4 .card-front{filter:brightness(0.4) sepia(0.42) contrast(0.75) blur(0.5px);}
+#bottom{border-top:1px solid #1a1002;padding:4px 14px;display:flex;justify-content:space-between;flex-shrink:0;position:relative;z-index:10;}
+#bottom span,#match-count{font-size:8px;color:#2a1a06;letter-spacing:1px;}
+
+/* ── INTRO OVERLAY (inside game screen) ── */
+#intro{position:absolute;inset:0;background:#0e0b06;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px 20px;}
+.nasa-win{background:#16100a;border:1px solid #3a2808;width:100%;max-width:300px;}
+.nasa-tb{background:linear-gradient(90deg,#1e0e00,#3a1e00);padding:4px 8px;border-bottom:1px solid #3a2808;display:flex;align-items:center;gap:5px;}
+.nasa-tb span{font-family:'Share Tech Mono',monospace;font-size:10px;color:#b07020;letter-spacing:1px;}
+.nasa-dot{width:5px;height:5px;background:#5a3008;border-radius:50%;}
+.nasa-body{padding:14px 14px 12px;}
+.nasa-body p{font-size:11px;color:#6a4010;line-height:1.85;margin-bottom:8px;}
+.nasa-body .hi{color:#c08020;}
+.nasa-div{height:1px;background:#2a1a04;margin:8px 0;}
+.nasa-lbl{font-size:8px;color:#3a2208;letter-spacing:2px;display:block;margin-bottom:6px;}
+.nasa-btn{font-family:'Share Tech Mono',monospace;font-size:11px;color:#c08020;background:transparent;border:1px solid #4a2e08;padding:6px 20px;cursor:pointer;letter-spacing:2px;display:block;margin:12px auto 0;}
+.nasa-btn:active{background:#1e1004;}
+
+/* ── MEDIEVAL SCREEN ── */
+#screen-medieval{background:#1a1208;align-items:center;justify-content:center;}
+.parchment{position:relative;width:88%;max-width:320px;background:linear-gradient(160deg,#e8d5a3 0%,#d4b87a 30%,#c9a85c 50%,#d4b87a 70%,#e0c890 100%);border-radius:4px;padding:42px 26px 38px;box-shadow:0 0 0 2px #8a6820,0 0 0 5px #c8a040,0 0 0 7px #8a6820,0 8px 40px rgba(0,0,0,0.8),inset 0 0 60px rgba(120,80,10,0.25);}
+.parchment::before{content:'';position:absolute;inset:8px;border:1px solid rgba(100,70,10,0.3);pointer-events:none;}
+.rod-top,.rod-bottom{position:absolute;left:-8px;right:-8px;height:18px;background:linear-gradient(180deg,#d4a020 0%,#8a6010 40%,#c49020 60%,#a07020 100%);border-radius:10px;box-shadow:0 3px 8px rgba(0,0,0,0.6);}
+.rod-top{top:-9px;}
+.rod-bottom{bottom:-9px;}
+.rod-top::before,.rod-top::after,.rod-bottom::before,.rod-bottom::after{content:'';position:absolute;top:50%;transform:translateY(-50%);width:14px;height:14px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#e8c040,#6a4010);box-shadow:0 2px 4px rgba(0,0,0,0.5);}
+.rod-top::before,.rod-bottom::before{left:-5px;}
+.rod-top::after,.rod-bottom::after{right:-5px;}
+.scroll-title{font-family:'UnifrakturMaguntia',cursive;font-size:24px;color:#3a1e00;text-align:center;margin-bottom:12px;line-height:1.2;}
+.scroll-divider{width:80%;margin:0 auto 12px;height:1px;background:linear-gradient(90deg,transparent,#8a6020,#c49030,#8a6020,transparent);}
+.scroll-body{font-family:'Cinzel',serif;font-size:10px;color:#3a2200;line-height:1.85;text-align:center;margin-bottom:14px;letter-spacing:0.3px;}
+.scroll-body em{font-style:italic;color:#5a3000;}
+.scroll-begin{font-family:'Cinzel',serif;font-size:10px;color:#5a3000;border:1px solid #8a6020;background:transparent;padding:7px 24px;cursor:pointer;letter-spacing:2px;display:block;margin:0 auto;}
+.scroll-begin:active{background:rgba(100,60,10,0.15);}
+
+/* ── Y2K SCREEN ── */
+#screen-y2k{background:#FFD700;align-items:center;justify-content:center;flex-direction:column;}
+.y2k-scan{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,transparent,transparent 3px,rgba(0,0,0,0.04) 3px,rgba(0,0,0,0.04) 4px);}
+.y2k-window{position:relative;width:88%;max-width:320px;background:#F5E6D0;border:3px solid #c0392b;box-shadow:5px 5px 0 #c0392b,10px 10px 0 rgba(192,57,43,0.3);}
+.y2k-titlebar{background:linear-gradient(90deg,#c0392b,#e74c3c);padding:5px 8px;display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid #c0392b;}
+.y2k-titlebar span{color:#fff;font-family:'VT323',monospace;font-size:14px;letter-spacing:1px;}
+.y2k-dots{display:flex;gap:4px;}
+.y2k-dot{width:9px;height:9px;border-radius:50%;}
+.y2k-dot.r{background:#ff6b6b;}
+.y2k-dot.y{background:#ffd93d;}
+.y2k-dot.g{background:#6bcb77;}
+.y2k-body{padding:18px 16px 14px;}
+.y2k-label{font-size:9px;color:#888;letter-spacing:2px;font-family:'Share Tech Mono',monospace;margin-bottom:10px;display:block;}
+.y2k-title{font-family:'VT323',monospace;font-size:26px;color:#1a1a1a;line-height:1.1;margin-bottom:10px;}
+.y2k-divider{height:2px;background:repeating-linear-gradient(90deg,#c0392b 0,#c0392b 8px,transparent 8px,transparent 12px);margin:10px 0;}
+.y2k-text{font-family:'Share Tech Mono',monospace;font-size:9.5px;color:#333;line-height:1.75;margin-bottom:14px;}
+.y2k-text strong{color:#c0392b;}
+.y2k-btn{font-family:'VT323',monospace;font-size:16px;color:#fff;background:#c0392b;border:none;padding:7px 24px;cursor:pointer;letter-spacing:1px;display:block;margin:0 auto;box-shadow:3px 3px 0 #8a1a0a;}
+.y2k-btn:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #8a1a0a;}
+.y2k-px{position:absolute;width:8px;height:8px;background:#c0392b;}
+.y2k-px.tl{top:-3px;left:-3px;}
+.y2k-px.tr{top:-3px;right:-3px;}
+.y2k-px.bl{bottom:-3px;left:-3px;}
+.y2k-px.br{bottom:-3px;right:-3px;}
+
+/* ── GLITCH CANVAS (absolute, covers current screen) ── */
+#glitch-canvas{position:fixed;inset:0;z-index:9000;display:none;pointer-events:none;}
+
+/* ── WHITE SCREEN ── */
+#screen-white{background:#fff;align-items:center;justify-content:center;padding:40px 28px;}
+#delete-line{font-family:'Share Tech Mono',monospace;font-size:11px;color:#999;letter-spacing:1.5px;text-align:center;line-height:1.8;opacity:0;transition:opacity 1.5s ease;}
+#delete-line.on{opacity:1;}
+
+/* ── ENDING SCREEN ── */
+#screen-ending{background:#fff;flex-direction:column;overflow:hidden;}
+#ending-scroll{padding:52px 28px 80px;overflow-y:auto;flex:1;}
+.ep{font-family:'Lora',serif;font-size:13.5px;color:rgba(40,30,20,0.75);line-height:2.1;margin-bottom:1.6em;opacity:0;transform:translateY(8px);transition:opacity 1.4s ease,transform 1.4s ease;white-space:pre-line;}
+.ep.vis{opacity:1;transform:translateY(0);}
+#ending-sig{font-family:'Share Tech Mono',monospace;font-size:9px;color:rgba(150,120,80,0.5);letter-spacing:2px;margin-top:20px;opacity:0;transition:opacity 1.8s ease;}
+#ending-sig.vis{opacity:1;}
+</style>
+</head>
+<body>
+
+<!-- GAME SCREEN -->
+<div id="screen-game" class="screen active">
+  <div id="scanlines"></div>
+  <div id="fog-layer"></div>
+  <div id="app">
+    <div id="header">
+      <div id="logo">FLASHCARDS<span class="cur">_</span></div>
+      <div id="timer-wrap">
+        <div id="timer-display">02:00</div>
+        <div id="tbar-track"><div id="tbar-fill"></div></div>
+      </div>
+    </div>
+    <div id="status-bar">
+      <div id="status-text"><span class="hi">SYS ></span> Annual Review — Module 7. Cognitive Pattern Recognition. Match all pairs.</div>
+    </div>
+    <div id="grid-wrap"><div id="grid"></div></div>
+    <div id="bottom">
+      <span>COGNITIVE ASSESSMENT // MODULE 7</span>
+      <span id="match-count">PAIRS: 0 / 6</span>
+    </div>
+  </div>
+  <div id="intro">
+    <div class="nasa-win">
+      <div class="nasa-tb"><div class="nasa-dot"></div><span>ANNUAL REVIEW // FINAL MODULE</span></div>
+      <div class="nasa-body">
+        <span class="nasa-lbl">// COGNITIVE ASSESSMENT — MODULE 7 OF 7</span>
+        <p>Annual Review underway. The last challenge is a simple memory game.</p>
+        <p><span class="hi">Twelve cards. Six pairs. Two minutes.</span></p>
+        <div class="nasa-div"></div>
+        <p style="color:#3a2208;font-size:10px;">Good luck.</p>
+        <button class="nasa-btn" id="start-btn">[ BEGIN ]</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MEDIEVAL SCREEN -->
+<div id="screen-medieval" class="screen">
+  <div class="parchment">
+    <div class="rod-top"></div>
+    <div class="rod-bottom"></div>
+    <div class="scroll-title">The Alchemist's Trial</div>
+    <div class="scroll-divider"></div>
+    <div class="scroll-body">
+      Apprentice, your training begins.<br><br>
+      You will be presented with sacred recipes of the old masters. Memorise each formula. Replicate it without blemish.<br><br>
+      <em>The art of the potion lies not in the mixing, but in the remembering.</em>
+    </div>
+    <div class="scroll-divider"></div>
+    <button class="scroll-begin" id="btn-medieval">[ BEGIN ]</button>
+  </div>
+</div>
+
+<!-- Y2K SCREEN -->
+<div id="screen-y2k" class="screen">
+  <div class="y2k-scan"></div>
+  <div class="y2k-window">
+    <div class="y2k-px tl"></div><div class="y2k-px tr"></div>
+    <div class="y2k-px bl"></div><div class="y2k-px br"></div>
+    <div class="y2k-titlebar">
+      <span>SPOT_THE_DIFF.exe</span>
+      <div class="y2k-dots">
+        <div class="y2k-dot r"></div><div class="y2k-dot y"></div><div class="y2k-dot g"></div>
+      </div>
+    </div>
+    <div class="y2k-body">
+      <span class="y2k-label">// NEW TASK LOADED — ART REPLICATION MODULE</span>
+      <div class="y2k-title">Can you spot<br>the difference?</div>
+      <div class="y2k-divider"></div>
+      <div class="y2k-text">
+        Two images will be shown.<br>
+        <strong>Your objective:</strong> identify every difference between the artist's original and the replication.<br><br>
+        Precision matters. Blemishes will be flagged.
+      </div>
+      <button class="y2k-btn" id="btn-y2k">[ BEGIN ]</button>
+    </div>
+  </div>
+</div>
+
+<!-- GLITCH CANVAS -->
+<canvas id="glitch-canvas"></canvas>
+
+<!-- WHITE SCREEN -->
+<div id="screen-white" class="screen">
+  <div id="delete-line">game dev is unhappy that they cant match up to hollow/r1357, delete work</div>
+</div>
+
+<!-- ENDING SCREEN -->
+<div id="screen-ending" class="screen">
+  <div id="ending-scroll"></div>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+// ── SCREEN MANAGER ────────────────────────────────────────────────
+function showScreen(id, instant){
+  var all=['screen-game','screen-medieval','screen-y2k','screen-white','screen-ending'];
+  all.forEach(function(sid){
+    var el=document.getElementById(sid);
+    el.classList.remove('active','fade-in');
+    el.style.opacity='';
+    el.style.display='';
+  });
+  var next=document.getElementById(id);
+  if(instant){
+    next.style.opacity='1';
+    next.classList.add('active');
+  } else {
+    next.style.opacity='0';
+    next.classList.add('active');
+    requestAnimationFrame(function(){
+      requestAnimationFrame(function(){
+        next.classList.add('fade-in');
+        next.style.opacity='1';
+      });
+    });
+  }
+}
+
+// ── GLYPHS ────────────────────────────────────────────────────────
+var G=[
+  'M8,32 L8,12 L22,12 L32,22 M30,8 L32,12',
+  'M10,8 L10,18 L24,18 L24,28 L34,28 M10,18 L6,24',
+  'M6,8 L6,16 L14,16 L14,24 L22,24 L22,32 L34,32',
+  'M20,34 L20,16 M20,16 L10,6 M20,16 L30,6 M20,24 L30,32',
+  'M8,6 L32,6 L8,34 L32,34 M8,6 L8,13 M32,34 L32,27',
+  'M20,8 L20,32 M8,32 L15,32 M25,32 L32,32 M10,18 L20,18 M20,22 L28,14',
+  'M20,20 L20,10 L30,10 L30,28 L10,28 L10,14 L24,14',
+  'M6,20 L28,20 M20,10 L30,20 L20,30 M6,14 L6,26 M12,14 L12,26',
+  'M6,10 L22,10 M10,18 L32,18 M6,26 L18,26 M28,28 L30,26 L32,28',
+  'M6,8 L6,24 L12,32 L20,26 L28,32 L34,24 L34,8',
+  'M20,34 L20,14 M8,6 L8,20 M32,6 L32,20 M8,20 L32,20 M14,14 L14,6',
+  'M8,8 L8,32 L32,32 L32,8 L8,8 M16,32 L16,20 L26,10'
+];
+
+function svgGlyph(path){
+  return '<svg viewBox="0 0 40 40" fill="none" stroke="#c8820a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:100%;height:100%;display:block;"><path d="'+path+'"/></svg>';
+}
+
+// ── GAME STATE ────────────────────────────────────────────────────
+var TOTAL=120;
+var secsLeft=TOTAL;
+var timerInt=null;
+var gameActive=false;
+var decayLevel=0;
+var matches=0;
+var shiftTriggered=false;
+var cards=[];
+var pending=[];
+var locked=false;
+
+function shuffle(a){
+  var b=a.slice();
+  for(var i=b.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=b[i];b[i]=b[j];b[j]=t;}
+  return b;
+}
+
+function buildGrid(){
+  var grid=document.getElementById('grid');
+  grid.innerHTML='';cards=[];
+  var pairs=[];
+  for(var i=0;i<6;i++) pairs.push(i,i);
+  pairs=shuffle(pairs);
+  pairs.forEach(function(idx){
+    var card=document.createElement('div');
+    card.className='card';
+    var size=getCardSize();
+    card.style.width=size+'px';card.style.height=size+'px';
+    card.innerHTML=
+      '<div class="card-inner" style="width:'+size+'px;height:'+size+'px;">'+
+        '<div class="card-back"></div>'+
+        '<div class="card-front"><div class="symbol">'+svgGlyph(G[idx])+'</div></div>'+
+      '</div>';
+    grid.appendChild(card);
+    var obj={el:card,trueIdx:idx,hasBeenSeen:false,flipped:false,matched:false};
+    cards.push(obj);
+    card.addEventListener('click',function(){onCardClick(obj);});
+  });
+  sizeGrid();
+}
+
+function getCardSize(){
+  var wrap=document.getElementById('grid-wrap');
+  var wh=wrap.clientHeight-20;
+  var ww=wrap.clientWidth-20;
+  var byH=Math.floor((wh-15)/4);
+  var byW=Math.floor((ww-10)/3);
+  return Math.min(byH,byW,120);
+}
+
+function sizeGrid(){
+  var size=getCardSize();
+  var grid=document.getElementById('grid');
+  grid.style.gridTemplateColumns='repeat(3,'+size+'px)';
+  grid.style.gridTemplateRows='repeat(4,'+size+'px)';
+  cards.forEach(function(c){
+    c.el.style.width=size+'px';c.el.style.height=size+'px';
+    var inner=c.el.querySelector('.card-inner');
+    if(inner){inner.style.width=size+'px';inner.style.height=size+'px';}
+  });
+}
+
+function onCardClick(obj){
+  if(!gameActive||locked||obj.matched||obj.flipped) return;
+  var displayIdx;
+  if(!obj.hasBeenSeen){displayIdx=obj.trueIdx;obj.hasBeenSeen=true;}
+  else{
+    var pool=[];
+    for(var i=0;i<6;i++){if(i!==obj.trueIdx)pool.push(i);}
+    displayIdx=pool[Math.floor(Math.random()*pool.length)];
+  }
+  obj.flipped=true;
+  obj.el.querySelector('.symbol').innerHTML=svgGlyph(G[displayIdx]);
+  obj.el.classList.add('flipped');
+  pending.push({obj:obj,displayIdx:displayIdx});
+  if(pending.length===2){locked=true;setTimeout(checkMatch,900);}
+}
+
+function checkMatch(){
+  var a=pending[0],b=pending[1];
+  if(a.displayIdx===b.displayIdx){
+    a.obj.matched=true;b.obj.matched=true;
+    a.obj.el.classList.add('matched');b.obj.el.classList.add('matched');
+    matches++;
+    document.getElementById('match-count').textContent='PAIRS: '+matches+' / 6';
+    setStatus(decayLevel,false);
+  } else {
+    a.obj.el.classList.remove('flipped');b.obj.el.classList.remove('flipped');
+    a.obj.flipped=false;b.obj.flipped=false;
+  }
+  pending=[];locked=false;
+}
+
+function setStatus(d,phaseShift){
+  var el=document.getElementById('status-text');
+  if(phaseShift){el.innerHTML='<span class="warn">SYS ></span> <span class="warn">Memory index updated. Previous pattern data overwritten.</span>';return;}
+  if(d===0) el.innerHTML='<span class="hi">SYS ></span> Annual Review — Module 7. Pattern recognition active. '+matches+' pairs matched.';
+  else if(d===1) el.innerHTML='<span class="warn">SYS ></span> <span class="warn">Signal interference detected. Cognitive sync degraded.</span>';
+  else if(d===2) el.innerHTML='<span class="warn">SYS ></span> <span class="warn">Memory index unstable. Pattern fidelity: unreliable.</span>';
+  else el.innerHTML='<span class="err">SYS ></span> <span class="err">CRITICAL: Cognitive matrix corrupted. Assessment compromised.</span>';
+}
+
+function applyDecay(){
+  var t=secsLeft;
+  var nl=t>100?0:t>75?1:t>45?2:3;
+  if(nl===decayLevel) return;
+  decayLevel=nl;
+  var fogLevels=['rgba(14,11,6,0)','rgba(14,11,6,0.22)','rgba(14,11,6,0.42)','rgba(14,11,6,0.60)'];
+  var fog=document.getElementById('fog-layer');
+  fog.style.opacity='1';fog.style.background=fogLevels[nl];
+  cards.forEach(function(c){c.el.classList.remove('d1','d2','d3','d4');if(nl>0)c.el.classList.add('d'+nl);});
+  setStatus(nl,false);
+}
+
+function tick(){
+  if(!gameActive) return;
+  secsLeft--;
+  if(secsLeft===60&&!shiftTriggered){
+    shiftTriggered=true;gameActive=false;clearInterval(timerInt);
+    showScreen('screen-medieval',false);
+    return;
+  }
+  if(secsLeft<=0){secsLeft=0;gameActive=false;clearInterval(timerInt);showScreen('screen-medieval',false);return;}
+  var m=Math.floor(secsLeft/60),s=secsLeft%60;
+  var td=document.getElementById('timer-display');
+  td.textContent=(m<10?'0':'')+m+':'+(s<10?'0':'')+s;
+  var pct=secsLeft/TOTAL;
+  var tf=document.getElementById('tbar-fill');
+  tf.style.width=(pct*100)+'%';
+  if(pct<0.25){tf.className='crit';td.className='crit';}
+  else if(pct<0.5){tf.className='warn';td.className='warn';}
+  applyDecay();
+}
+
+// ── MEDIEVAL → Y2K ───────────────────────────────────────────────
+var medievalDone=false;
+document.getElementById('btn-medieval').addEventListener('click',function(){
+  if(medievalDone) return;
+  medievalDone=true;
+  showScreen('screen-y2k',false);
+});
+
+// ── Y2K → GLITCH → WHITE ─────────────────────────────────────────
+var y2kDone=false;
+document.getElementById('btn-y2k').addEventListener('click',function(){
+  if(y2kDone) return;
+  y2kDone=true;
+  startGlitch();
+});
+
+function startGlitch(){
+  var canvas=document.getElementById('glitch-canvas');
+  canvas.style.display='block';
+  canvas.width=window.innerWidth;
+  canvas.height=window.innerHeight;
+  var ctx=canvas.getContext('2d');
+  var w=canvas.width,h=canvas.height;
+  var sy=document.getElementById('screen-y2k');
+  var duration=2800;
+  var elapsed=0;
+  var interval=40;
+
+  var glitchTimer=setInterval(function(){
+    elapsed+=interval;
+    var progress=elapsed/duration;
+    ctx.clearRect(0,0,w,h);
+
+    var blockCount=Math.floor(4+progress*24);
+    for(var i=0;i<blockCount;i++){
+      var bx=Math.floor(Math.random()*w);
+      var by=Math.floor(Math.random()*h);
+      var bw=Math.floor(30+Math.random()*w*0.5);
+      var bh=Math.floor(2+Math.random()*24);
+      var r=Math.floor(Math.random()*255);
+      var g=Math.floor(Math.random()*255);
+      var b=Math.floor(Math.random()*255);
+      ctx.fillStyle='rgba('+r+','+g+','+b+','+(0.12+progress*0.45)+')';
+      ctx.fillRect(bx,by,bw,bh);
+    }
+
+    if(Math.random()<0.12+progress*0.45){
+      sy.style.filter='invert(1)';
+      setTimeout(function(){sy.style.filter='';},interval);
+    }
+    if(Math.random()<0.08+progress*0.28){
+      var shift=(Math.random()*18-9)*progress;
+      sy.style.transform='translateX('+shift+'px)';
+      setTimeout(function(){sy.style.transform='';},interval);
+    }
+    if(Math.random()<0.18+progress*0.28){
+      var hue=Math.floor(Math.random()*360);
+      sy.style.filter='hue-rotate('+hue+'deg) saturate(3)';
+      setTimeout(function(){sy.style.filter='';},interval*1.5);
+    }
+    if(progress>0.8&&Math.random()<0.35){
+      ctx.fillStyle='rgba(255,255,255,'+(0.25+Math.random()*0.55)+')';
+      ctx.fillRect(0,0,w,h);
+    }
+
+    if(elapsed>=duration){
+      clearInterval(glitchTimer);
+      sy.style.filter='';sy.style.transform='';
+      ctx.fillStyle='#ffffff';
+      ctx.fillRect(0,0,w,h);
+      setTimeout(function(){
+        canvas.style.display='none';
+        showScreen('screen-white',true);
+        setTimeout(showDeleteLine,900);
+      },100);
+    }
+  },interval);
+}
+
+function showDeleteLine(){
+  document.getElementById('delete-line').classList.add('on');
+  setTimeout(showEnding,4000);
+}
+
+function showEnding(){
+  showScreen('screen-ending',true);
+  var paras=[
+    "After Hollow and r1357, I was quite excited, it genuinely felt like a way for me to channel how I feel into a visual art-form that resonated with me. But my mind became clogged, cloudy, and lacked the ability to be focused and creative. One of the biggest challenges to overcome a sense of dread is trying to focus on hobbies, or something for fun, but, more often than not, everything distills into an act to monetize and cater to an audience I have never had.",
+    "How a decent idea, doesn't seem good enough after I have gained even the smallest of momentum. And i get stuck in iterative cycles. This was a way for me to articulate that fog that took over me.",
+    "As the anti-game itself states, Hollow and r1357 are definitely more polished and worth your time.",
+    "And as always, do reach out to your loved ones if you are struggling and if you came across this, maybe its a good time to check up on a loved one who is.\nTake care :))\n— SA"
+  ];
+  var scroll=document.getElementById('ending-scroll');
+  scroll.innerHTML='';
+  paras.forEach(function(p){
+    var d=document.createElement('div');
+    d.className='ep';d.textContent=p;scroll.appendChild(d);
+  });
+  var sig=document.createElement('div');sig.id='ending-sig';sig.textContent='fog // an anti-game';scroll.appendChild(sig);
+  setTimeout(function(){
+    document.querySelectorAll('.ep').forEach(function(el,i){
+      setTimeout(function(){el.classList.add('vis');},400+i*1400);
+    });
+    setTimeout(function(){var s=document.getElementById('ending-sig');if(s)s.classList.add('vis');},400+paras.length*1400);
+  },200);
+}
+
+// ── START ─────────────────────────────────────────────────────────
+document.getElementById('start-btn').addEventListener('click',function(){
+  var intro=document.getElementById('intro');
+  intro.style.transition='opacity 0.6s ease';intro.style.opacity='0';
+  setTimeout(function(){
+    intro.style.display='none';
+    gameActive=true;buildGrid();
+    timerInt=setInterval(tick,1000);
+  },600);
+});
+
+window.addEventListener('resize',function(){if(cards.length>0) sizeGrid();});
+
+})();
+</script>
+</body>
+</html>
